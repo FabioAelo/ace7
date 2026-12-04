@@ -73,6 +73,7 @@ main>section.card{width:100%;max-width:none;padding:28px;border:1px solid var(--
 #dashboard input,#dashboard select,#dashboard textarea{max-width:100%}
 footer{padding:26px 16px}
 @media(max-width:760px){main{width:100%;padding:0 12px;margin:18px auto 30px}main>section.card{padding:18px}#dashboard>.dashboard-intro{padding:18px}#dashboard .card{padding:18px}#dashboard .dashboard-grid{grid-template-columns:1fr}header{padding:18px 5%}.brand{font-size:38px}}
+.tournament-reset-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}.tournament-reset-actions button{font-size:12px;padding:10px 12px}.tournament-reset-preserve{background:#e8f0fa;color:#0b1f3b}.tournament-reset-revert{background:#fff0ee;color:#9b2520}
 </style>
 </head>
 <body>
@@ -321,7 +322,67 @@ footer{padding:26px 16px}
     meta.style.whiteSpace = 'pre-line';
     meta.style.marginTop = '10px';
     article.appendChild(meta);
+
+    const actions = document.createElement('div');
+    actions.className = 'tournament-reset-actions';
+
+    const preserveBtn = document.createElement('button');
+    preserveBtn.type = 'button';
+    preserveBtn.className = 'tournament-reset-preserve';
+    preserveBtn.textContent = 'Reiniciar mantendo Elo';
+    preserveBtn.addEventListener('click', () => resetTournament(tournament.id, false, preserveBtn));
+
+    const revertBtn = document.createElement('button');
+    revertBtn.type = 'button';
+    revertBtn.className = 'tournament-reset-revert';
+    revertBtn.textContent = 'Reiniciar + reverter Elo';
+    revertBtn.addEventListener('click', () => resetTournament(tournament.id, true, revertBtn));
+
+    actions.append(preserveBtn, revertBtn);
+    article.appendChild(actions);
     return article;
+  }
+
+  async function resetTournament(tournamentId, reverseElo, button) {
+    const modeText = reverseElo
+      ? 'REINICIAR E REVERTER O ELO COMPETITIVO deste torneio'
+      : 'REINICIAR O TORNEIO MANTENDO O ELO já conquistado';
+    const firstConfirm = window.confirm(
+      'Confirma esta operação?\n\n' + modeText +
+      '.\n\nAs inscrições, categorias e duplas serão preservadas. Os jogos e a chave serão removidos para nova geração.'
+    );
+    if (!firstConfirm) return;
+
+    if (reverseElo) {
+      const secondConfirm = window.confirm(
+        'ATENÇÃO: esta opção também fará o estorno dos pontos competitivos gerados pelas partidas vinculadas à chave atual. O histórico de auditoria será mantido. Deseja realmente continuar?'
+      );
+      if (!secondConfirm) return;
+    }
+
+    const previousText = button.textContent;
+    button.disabled = true;
+    button.textContent = 'Reiniciando…';
+    clearTournamentMessage();
+    try {
+      const { data, error } = await client.rpc('ace7_organizer_reset_tournament', {
+        p_tournament_id: tournamentId,
+        p_reverse_elo: reverseElo
+      });
+      if (error) throw error;
+      const reversed = Number(data?.elo_reversed_matches || 0);
+      const preserved = Number(data?.elo_preserved_matches || 0);
+      showTournamentMessage(
+        reverseElo
+          ? 'Torneio reiniciado. ' + reversed + ' partidas tiveram o Elo competitivo revertido. O histórico de auditoria foi preservado.'
+          : 'Torneio reiniciado. O Elo foi preservado para ' + preserved + ' partidas. Inscrições, categorias e duplas foram mantidas.'
+      );
+      await loadTournaments();
+    } catch (error) {
+      showTournamentMessage(error.message || 'Não foi possível reiniciar o torneio.', true);
+      button.disabled = false;
+      button.textContent = previousText;
+    }
   }
 
   async function getOwnedOrganizerProfileId(user) {
