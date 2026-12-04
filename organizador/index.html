@@ -324,6 +324,20 @@ footer{padding:26px 16px}
     return article;
   }
 
+  async function getOwnedOrganizerProfileId(user) {
+    const { data: profile, error } = await client
+      .from('organizer_profiles')
+      .select('id')
+      .eq('owner_user_id', user.id)
+      .maybeSingle();
+
+    if (error) throw error;
+    if (!profile?.id) {
+      throw new Error('Sua conta ainda não possui um perfil de organizador vinculado. Complete o cadastro de organizador antes de criar torneios.');
+    }
+    return profile.id;
+  }
+
   async function loadTournaments(knownUser = null) {
     const list = $('tournamentList');
     list.replaceChildren();
@@ -347,10 +361,11 @@ footer{padding:26px 16px}
       return;
     }
 
+    const organizerProfileId = await getOwnedOrganizerProfileId(user);
     const { data, error } = await client
       .from('ace7_tournaments')
       .select('id, name, start_date, end_date, location, entry_fee_cents, commission_bps, status, created_at')
-      .eq('organizer_id', user.id)
+      .eq('organizer_id', organizerProfileId)
       .order('created_at', { ascending: false });
 
     if (error) throw error;
@@ -403,8 +418,9 @@ footer{padding:26px 16px}
         throw new Error('Sua sessão expirou ou seu e-mail não foi confirmado. Entre novamente.');
       }
 
+      const organizerProfileId = await getOwnedOrganizerProfileId(user);
       const { error } = await client.from('ace7_tournaments').insert({
-        organizer_id: user.id,
+        organizer_id: organizerProfileId,
         name,
         start_date: startDate,
         end_date: endDate,
